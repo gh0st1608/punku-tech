@@ -56,7 +56,9 @@ npm run quality-gate
 
 `quality` revisa formato, lint y tipos. `test:api` ejecuta Jest/Supertest; `test:e2e` ejecuta el flujo del dashboard con Playwright. `quality-gate` ejecuta las verificaciones y genera `artifacts/qa/quality-gate-summary.json` y `.md`, logs, resultados Jest y reportes Playwright. También revisa dependencias de producción y que no haya archivos `.env` reales o credenciales de alta confianza entre los archivos rastreados. El workflow de GitHub sube estas evidencias como artefactos en cada PR a `develop` o `main`.
 
-La auditoría de producción usa `npm audit --omit=dev --omit=optional`; excluye dependencias de desarrollo y opcionales.
+La auditoría de producción usa `npm audit --omit=dev --omit=optional`; excluye dependencias de desarrollo y opcionales. El root `package.json` declara overrides acotados para las dependencias transitivas `deepmerge-ts` y `effect` de `@prisma/config`, y `minimatch` de SonarJS. Prisma 6.19.3 fija versiones afectadas; los overrides mantienen esa versión de Prisma y fuerzan versiones corregidas ([deepmerge-ts](https://github.com/advisories/GHSA-ggr8-5vv4-36mx), [effect](https://github.com/Effect-TS/effect/security/advisories/GHSA-7589-6fvf-x4pw)). Revisa y retira cada override cuando el paquete padre adopte una versión corregida compatible; el seguimiento upstream está en [Prisma #30052](https://github.com/prisma/orm/issues/30052) y [Prisma #31125](https://github.com/prisma/orm/issues/31125). Estos overrides cambian dependencias del árbol npm; no inspeccionan ni reescriben código vendorizado dentro del ejecutable de Prisma CLI.
+
+Al 28 de noviembre de 2026, `npm audit --omit=dev --omit=optional` no reporta vulnerabilidades en producción. La auditoría completa tampoco reporta hallazgos altos ni críticos; mantiene hallazgos moderados en herramientas de desarrollo (`@nestjs/cli`, `glob` y `minimatch`). No se fuerza una actualización mayor de Nest CLI solo para eliminar esos hallazgos.
 
 Para añadir costo y entregables de una ejecución al resumen, configura `AIEF_EXECUTION_ID` y `AIEF_API_BASE_URL` antes de ejecutar `quality-gate`. Sin un ID, ambos campos quedan identificados como `NOT_RUN`. Las reglas de complejidad empiezan como advertencias para que el equipo pueda refactorizar de forma gradual sin ocultar los errores de lint.
 
@@ -101,9 +103,9 @@ Los eventos `session.step.ended` y `session.step.failed` registran como máximo 
 
 `GET /api/executions/:id/tasks/:taskId` devuelve el detalle de una tarea con sus eventos, el resumen final del agente y las rutas de archivos modificados. El resumen se limita a 4000 caracteres y aplica redacción de patrones habituales de credenciales; no se guardan mensajes de herramientas ni parches. Las rutas se guardan únicamente como paths relativos y se descartan rutas absolutas y nombres de archivos sensibles conocidos. Esta redacción es una defensa adicional y no reemplaza las reglas para que los agentes nunca escriban secretos en sus respuestas.
 
-## Próximos cortes
+## Seguimiento de dependencias
 
-1. Resolver las vulnerabilidades altas reportadas por la auditoría de dependencias de Prisma y volver a ejecutar el Quality Gate.
+Los hallazgos altos de Prisma y SonarJS se mitigan con los overrides del `package.json` y quedan fijados en `package-lock.json`. Revisa la auditoría después de actualizar dependencias y valida la compatibilidad antes de retirar o cambiar un override. Los hallazgos moderados restantes están en dependencias de desarrollo; la auditoría de producción permanece limpia.
 
 Cuando el costo reportado o estimado alcanza el 80% del presupuesto, se registra una sola alerta. Al 100%, la API pausa la ejecución antes de asignar la siguiente tarea. El dashboard permite cancelar o aprobar un límite mayor (hasta 1000 USD) y reanudar las tareas pendientes. Las aprobaciones quedan registradas como eventos.
 
