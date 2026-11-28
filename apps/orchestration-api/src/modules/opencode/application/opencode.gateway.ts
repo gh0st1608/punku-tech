@@ -15,6 +15,8 @@ export type OpenCodeAgent = {
   mode: string;
 };
 
+export type OpenCodeModel = { id: string; providerID: string };
+
 export type OpenCodeSession = {
   id: string;
   title: string | null;
@@ -50,10 +52,12 @@ export type OpenCodeSessionEvent = {
 export interface OpenCodeGateway {
   health(): Promise<OpenCodeHealth>;
   listAgents(directory?: string): Promise<OpenCodeAgent[]>;
+  defaultModel(directory?: string): Promise<OpenCodeModel | null>;
   createSession(input: {
     title: string;
     agentId: AgentId;
     directory?: string;
+    model?: OpenCodeModel | null;
   }): Promise<OpenCodeSession>;
   generate(sessionId: string, prompt: string): Promise<string>;
   prompt(sessionId: string, prompt: string): Promise<void>;

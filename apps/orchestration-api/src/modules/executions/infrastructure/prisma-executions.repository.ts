@@ -20,6 +20,7 @@ import type { EventCursor, ExecutionsRepository } from "../application/execution
 
 const EVENT_SOURCE = "orchestration-api";
 const LOCAL_USER = "local-user";
+const PLAN_TRANSACTION_OPTIONS = { maxWait: 10_000, timeout: 15_000 };
 
 function toIso(value: Date | null): string | null {
   return value?.toISOString() ?? null;
@@ -227,7 +228,7 @@ export class PrismaExecutionsRepository implements ExecutionsRepository {
         tasks: row.tasks.map(mapTask),
         events: row.events.map(mapEvent),
       };
-    });
+    }, PLAN_TRANSACTION_OPTIONS);
   }
 
   async startIfPlanned(
