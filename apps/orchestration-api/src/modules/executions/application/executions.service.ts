@@ -185,29 +185,64 @@ export class ExecutionsService implements OnApplicationBootstrap {
     if (!planning)
       throw new ExecutionPlanningConflictError("Planning was already started for this execution.");
 
+    let stage = "runtime-check";
     try {
       const health = await this.openCode.health();
       if (health.status !== "ready") throw new OpenCodeUnavailableError();
 
+      stage = "agent-discovery";
       const agents = await this.openCode.listAgents();
       const availableAgentIds = new Set(agents.map((agent) => agent.id));
       if (!availableAgentIds.has("orchestrator")) throw new OpenCodeUnavailableError();
 
+      const taskAgentIds = agentIds.filter(
+        (agentId) => agentId !== "orchestrator" && availableAgentIds.has(agentId),
+      );
+      if (taskAgentIds.length === 0) throw new OpenCodeUnavailableError();
+      const model = await this.openCode.defaultModel(this.environment.opencodeWorkspaceRoot);
+
+      stage = "session-creation";
       const session = await this.openCode.createSession({
         title: `Plan: ${execution.name}`,
         agentId: "orchestrator",
+        model,
       });
       const prompt = [
         "Create an implementation plan for the requirement below.",
-        "Return only one JSON object with this shape:",
-        '{"tasks":[{"key":"T1","agentId":"backend","title":"...","description":"...","acceptanceCriteria":["..."],"dependsOn":[]}]}',
-        `Use only these agent IDs: ${[...availableAgentIds].join(", ")}.`,
+        "Return only one valid JSON object with this shape:",
+        '{"tasks":[{"key":"T1","agentId":"documentation","title":"...","description":"...","acceptanceCriteria":["..."],"dependsOn":[]}]}',
+        `For task agentId, choose only from this exact list: ${taskAgentIds.join(", ")}.`,
         "Use 1 to 12 small, ordered tasks. Each task must include observable acceptance criteria.",
-        "Dependencies must reference task keys in this response. Do not include markdown or extra fields.",
+        "Use no other agent IDs, including orchestrator. Dependencies must reference task keys in this response.",
+        "Return JSON only. Do not include markdown, comments, or text before or after the JSON object.",
         `Requirement: ${execution.requirement}`,
       ].join("\n\n");
+      stage = "model-generation";
       const text = await this.openCode.generate(session.id, prompt);
-      const draft = readPlan(text, availableAgentIds);
+      stage = "plan-validation";
+      const allowedTaskAgentIds = new Set(taskAgentIds);
+      let draft: PlanDraftTask[];
+      try {
+        draft = readPlan(text, allowedTaskAgentIds);
+      } catch (error) {
+        if (!(error instanceof ExecutionPlanInvalidError)) throw error;
+
+        stage = "plan-retry";
+        const retryPrompt = [
+          "The previous response did not satisfy the required plan contract.",
+          "Create a fresh plan from the requirement. Do not perform the work or call tools.",
+          "Return only one valid JSON object with a non-empty tasks array.",
+          '{"tasks":[{"key":"T1","agentId":"documentation","title":"...","description":"...","acceptanceCriteria":["..."],"dependsOn":[]}]}',
+          `For task agentId, choose only from this exact list: ${taskAgentIds.join(", ")}.`,
+          "Each task needs a unique key, a title, a description of at least 10 characters, one or more acceptance criteria, and a dependsOn array.",
+          "Use no other agent IDs. Dependencies must refer to keys in this plan and must not contain cycles.",
+          `Requirement: ${execution.requirement}`,
+        ].join("\n\n");
+        stage = "plan-retry-generation";
+        const retryText = await this.openCode.generate(session.id, retryPrompt);
+        stage = "plan-retry-validation";
+        draft = readPlan(retryText, allowedTaskAgentIds);
+      }
       const ids = new Map(draft.map((task) => [task.key, randomUUID()]));
       const tasks: PlannedTask[] = draft.map((task, sequence) => ({
         id: ids.get(task.key)!,
@@ -218,10 +253,13 @@ export class ExecutionsService implements OnApplicationBootstrap {
         acceptanceCriteria: task.acceptanceCriteria,
         dependsOn: task.dependsOn.map((key) => ids.get(key)!),
       }));
+      stage = "plan-persistence";
       const persisted = await this.repository.persistPlan(id, tasks, session.id);
       if (!persisted) throw new ExecutionPlanningConflictError();
       return persisted;
     } catch (error) {
+      const errorType = error instanceof Error ? error.name : "UnknownError";
+      this.logger.error(`Execution planning failed at ${stage} (${errorType}).`);
       await this.repository.failPlanningIfActive(id, new Date());
       throw error;
     }
@@ -440,6 +478,7 @@ export class ExecutionsService implements OnApplicationBootstrap {
       title: `${task.agentId}: ${task.title}`,
       agentId: task.agentId as (typeof agentIds)[number],
       directory: workspacePath,
+      model: await this.openCode.defaultModel(this.environment.opencodeWorkspaceRoot),
     });
     if (!(await this.ensureLease(executionId, lease))) {
       await this.openCode.interrupt(session.id).catch(() => false);

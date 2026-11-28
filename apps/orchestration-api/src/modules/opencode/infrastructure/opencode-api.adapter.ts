@@ -16,11 +16,16 @@ import type {
   OpenCodeAgent,
   OpenCodeGateway,
   OpenCodeHealth,
+  OpenCodeModel,
   OpenCodeSession,
   OpenCodeSessionEvent,
 } from "../application/opencode.gateway";
 
 type AgentListResponse = { data: AgentInfo[] };
+type ApiResponse<T> = { data: T };
+type DefaultModelResponse = { data: { id: string; providerID: string } | null };
+
+const GENERATION_TIMEOUT_MS = 120_000;
 
 const sessionEventTypes = [
   "session.execution.started",
@@ -163,19 +168,32 @@ export class OpenCodeApiAdapter implements OpenCodeGateway {
     }));
   }
 
+  async defaultModel(
+    directory = this.environment.opencodeWorkspaceRoot,
+  ): Promise<OpenCodeModel | null> {
+    const query = new URLSearchParams({ directory });
+    const response = await this.request<DefaultModelResponse>(
+      `/api/model/default?${query.toString()}`,
+    );
+    return response.data ? { id: response.data.id, providerID: response.data.providerID } : null;
+  }
+
   async createSession(input: {
     title: string;
     agentId: AgentId;
     directory?: string;
+    model?: OpenCodeModel | null;
   }): Promise<OpenCodeSession> {
-    const session = await this.request<SessionInfo>("/api/session", {
+    const response = await this.request<ApiResponse<SessionInfo>>("/api/session", {
       method: "POST",
       body: JSON.stringify({
         title: input.title,
         agent: input.agentId,
+        ...(input.model ? { model: input.model } : {}),
         location: { directory: input.directory ?? this.environment.opencodeWorkspaceRoot },
       }),
     });
+    const session = response.data;
     return {
       id: session.id,
       title: session.title ?? null,
@@ -184,11 +202,12 @@ export class OpenCodeApiAdapter implements OpenCodeGateway {
   }
 
   async generate(sessionId: string, prompt: string): Promise<string> {
-    const response = await this.request<SessionGenerateOutput>(
+    const response = await this.request<ApiResponse<SessionGenerateOutput>>(
       `/api/session/${encodeURIComponent(sessionId)}/generate`,
       { method: "POST", body: JSON.stringify({ prompt }) },
+      GENERATION_TIMEOUT_MS,
     );
-    return response.text;
+    return response.data.text;
   }
 
   async prompt(sessionId: string, prompt: string): Promise<void> {
