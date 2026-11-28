@@ -43,14 +43,12 @@ describe("OpenCodeApiAdapter", () => {
   });
 
   it("reads the configured default model from OpenCode", async () => {
-    jest
-      .spyOn(global, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ data: { id: "gpt-6-luna", providerID: "openai" } }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: { id: "gpt-6-luna", providerID: "openai" } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
 
     const adapter = new OpenCodeApiAdapter(environment);
     await expect(adapter.defaultModel()).resolves.toEqual({
@@ -61,14 +59,12 @@ describe("OpenCodeApiAdapter", () => {
 
   it("unwraps generated text from the OpenCode response envelope", async () => {
     const timeoutSpy = jest.spyOn(AbortSignal, "timeout");
-    jest
-      .spyOn(global, "fetch")
-      .mockResolvedValue(
-        new Response(JSON.stringify({ data: { text: '{"tasks":[]}', tokens: {}, cost: 0 } }), {
-          status: 200,
-          headers: { "content-type": "application/json" },
-        }),
-      );
+    jest.spyOn(global, "fetch").mockResolvedValue(
+      new Response(JSON.stringify({ data: { text: '{"tasks":[]}', tokens: {}, cost: 0 } }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      }),
+    );
 
     const adapter = new OpenCodeApiAdapter(environment);
     await expect(adapter.generate("ses_test", "Create a plan")).resolves.toBe('{"tasks":[]}');
