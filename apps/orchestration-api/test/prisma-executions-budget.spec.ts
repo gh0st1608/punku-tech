@@ -53,9 +53,7 @@ describe("execution budget persistence", () => {
     };
     const repository = createRepository(tx);
 
-    await expect(repository.enforceBudgetLimit(executionId, runnerId, 100)).resolves.toBe(
-      "PAUSED",
-    );
+    await expect(repository.enforceBudgetLimit(executionId, runnerId, 100)).resolves.toBe("PAUSED");
     expect(tx.execution.updateMany).toHaveBeenCalledWith({
       where: { id: executionId, status: "RUNNING", runnerId },
       data: { status: "PAUSED_BUDGET", runnerId: null, runnerLeaseUntil: null },
