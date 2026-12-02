@@ -105,6 +105,8 @@ Los eventos `session.step.ended` y `session.step.failed` registran como máximo 
 
 ## Seguimiento de dependencias
 
+La política FinOps, el formato auditable de `MODEL_TARIFFS_JSON` y la regla de no tratar precios de API como cargos de una suscripción ChatGPT están en [docs/finops/model-tariff-policy.md](docs/finops/model-tariff-policy.md).
+
 Los hallazgos altos de Prisma y SonarJS se mitigan con los overrides del `package.json` y quedan fijados en `package-lock.json`. Revisa la auditoría después de actualizar dependencias y valida la compatibilidad antes de retirar o cambiar un override. Los hallazgos moderados restantes están en dependencias de desarrollo; la auditoría de producción permanece limpia.
 
 Cuando el costo reportado o estimado alcanza el 80% del presupuesto, se registra una sola alerta. Al 100%, la API pausa la ejecución antes de asignar la siguiente tarea. El dashboard permite cancelar o aprobar un límite mayor (hasta 1000 USD) y reanudar las tareas pendientes. Las aprobaciones quedan registradas como eventos.
