@@ -2,6 +2,9 @@ export interface ModelTariff {
   provider: string;
   model: string;
   version: string;
+  sourceUrl: string;
+  verifiedAt: string;
+  effectiveFrom: string;
   inputUsdPerMillionTokens: number;
   outputUsdPerMillionTokens: number;
   reasoningUsdPerMillionTokens: number;
@@ -25,6 +28,21 @@ function requiredText(value: unknown): value is string {
   return typeof value === "string" && value.trim().length > 0 && value.length <= 128;
 }
 
+function validDate(value: unknown): value is string {
+  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === value;
+}
+
+function validSourceUrl(value: unknown): value is string {
+  if (typeof value !== "string" || value.length > 2048) return false;
+  try {
+    return new URL(value).protocol === "https:";
+  } catch {
+    return false;
+  }
+}
+
 function validRate(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
@@ -34,6 +52,7 @@ function parseTariff(candidate: unknown): ModelTariff {
     throw new Error("Invalid configuration: MODEL_TARIFFS_JSON is invalid.");
 
   const { provider, model, version } = candidate;
+  const { sourceUrl, verifiedAt, effectiveFrom } = candidate;
   const inputUsdPerMillionTokens = candidate.inputUsdPerMillionTokens;
   const outputUsdPerMillionTokens = candidate.outputUsdPerMillionTokens;
   const reasoningUsdPerMillionTokens = candidate.reasoningUsdPerMillionTokens;
@@ -43,6 +62,9 @@ function parseTariff(candidate: unknown): ModelTariff {
     !requiredText(provider) ||
     !requiredText(model) ||
     !requiredText(version) ||
+    !validSourceUrl(sourceUrl) ||
+    !validDate(verifiedAt) ||
+    !validDate(effectiveFrom) ||
     !validRate(inputUsdPerMillionTokens) ||
     !validRate(outputUsdPerMillionTokens) ||
     !validRate(reasoningUsdPerMillionTokens) ||
@@ -56,6 +78,9 @@ function parseTariff(candidate: unknown): ModelTariff {
     provider: provider.trim(),
     model: model.trim(),
     version: version.trim(),
+    sourceUrl,
+    verifiedAt,
+    effectiveFrom,
     inputUsdPerMillionTokens,
     outputUsdPerMillionTokens,
     reasoningUsdPerMillionTokens,
